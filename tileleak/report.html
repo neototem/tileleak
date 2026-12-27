@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>tileleak · Split audit</title>
+<style>
+*{box-sizing:border-box}body{font:15px system-ui;color:#15343e;background:#f2f6f5;max-width:1150px;margin:auto;padding:24px}
+header,nav,section,article{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}
+header{border-bottom:1px solid #cadad9;padding-bottom:20px}strong{font-size:26px;letter-spacing:-1px}
+button,select,input{font:inherit;color:inherit;background:white;border:1px solid #d6e1e2;padding:10px;border-radius:9px;max-width:100%}
+button{cursor:pointer}button:hover{border-color:#5a77ad}button:disabled{opacity:.5;cursor:default}
+[aria-pressed=true]{background:#15343e;color:white}nav button{flex:1 1 215px}
+article,aside,figure{background:white;border:1px solid #dae7e5;border-radius:16px;padding:18px;margin:16px 0;min-width:0}
+article b{display:block;font-size:clamp(22px,3vw,34px)}main{display:grid;grid-template-columns:minmax(0,2fr) minmax(255px,1fr);gap:16px}
+svg{width:100%;height:360px;background:#f5f8fa;margin:14px 0;border-radius:10px}
+#list{max-height:355px;overflow:auto}#list button,input{width:100%;margin-bottom:6px;text-align:left;overflow-wrap:anywhere}
+small,footer{color:#506974}#error{color:#a03520}h1{letter-spacing:-1px}
+@media(max-width:740px){body{padding:12px}main{display:block}svg{height:270px}select{max-width:50vw}}
+</style>
+<header><strong>◩ tileleak</strong><label>Scene <select id="scene"></select></label></header>
+<section><h1>Shared input pixels</h1><div><button id="before">Original</button> <button id="after">After cleanup</button></div></section>
+<p id="error"></p><p>All scenes · original coverage</p><nav id="pairs"></nav>
+<article><div>Scene coverage<b id="rate"></b></div><div>Shared / target pixels<b id="pixels"></b></div><div>Affected targets<b id="affected"></b></div></article>
+<main><figure><section><span id="legend"></span><button id="zoom">Fit scene</button></section>
+<svg id="map" role="img" aria-label="Crop boundaries"></svg><small>Choose a target to zoom in. Coral marks shared pixels.</small></figure>
+<aside><h3>Target crops</h3><input type="search" placeholder="Find by tile ID" aria-label="Search" id="find"><div id="list"></div></aside></main>
+<footer id="note"></footer>
+<script>
+const data=__PAYLOAD__;
+const $=id=>document.getElementById(id), drop=new Set(data.drop);
+let view,clean=false,focusTile=null;
+const pct=n=>n?(100*n).toFixed(2)+'%':'0%';
+function button(parent,label,fn,active){
+ const b=document.createElement('button'); b.textContent=label;b.onclick=fn;
+ b.setAttribute('aria-pressed',String(active));$(parent).append(b)
+}
+function compare(v){
+ view=v;focusTile=null;$('find').value='';$('pairs').replaceChildren();
+ for(const p of data.views) button('pairs',p.key+' · '+pct(p.fraction),()=>compare(p),p===v);
+ const roles=v.key.split('-'),scores=new Map();
+ for(const t of data.tiles) if(roles.includes(t.split))
+   scores.set(t.scene,(scores.get(t.scene)||0)+(v.counts[t.id]||0));
+ $('scene').replaceChildren();
+ for(const [s] of [...scores].sort((a,b)=>b[1]-a[1])) $('scene').add(new Option(s,s));
+ draw()
+}
+function draw(){
+ const [l,r]=view.key.split('-'),scene=$('scene').value;
+ const rows=data.tiles.filter(t=>t.scene===scene&&(!clean||!drop.has(t.id)));
+ const sources=rows.filter(t=>t.split===l),count=t=>clean?0:view.counts[t.id];
+ const targets=rows.filter(t=>t.split===r).sort((a,b)=>count(b)-count(a));
+ const total=targets.reduce((s,t)=>s+t.w*t.h,0),shared=targets.reduce((s,t)=>s+count(t),0);
+ $('rate').textContent=total?pct(shared/total):'—';
+ $('pixels').textContent=shared.toLocaleString()+' / '+total.toLocaleString();
+ $('affected').textContent=targets.filter(count).length+' / '+targets.length;
+ $('legend').textContent='Blue · '+l+'    /    Green · '+r;
+ $('before').setAttribute('aria-pressed',!clean);$('after').setAttribute('aria-pressed',clean);
+ const map=$('map');map.replaceChildren();$('list').replaceChildren();
+ let x=Infinity,y=Infinity,a=-Infinity,b=-Infinity;
+ for(const t of focusTile?[focusTile]:[...sources,...targets]){
+   x=Math.min(x,t.x);y=Math.min(y,t.y);a=Math.max(a,t.x+t.w);b=Math.max(b,t.y+t.h)
+ }
+ if(a>x){const d=Math.max(a-x,b-y)*.08;map.setAttribute('viewBox',[x-d,y-d,a-x+2*d,b-y+2*d].join(' '))}
+ function rect(t,c){
+   const el=document.createElementNS(map.namespaceURI,'rect');
+   for(const [key,value] of Object.entries({x:t.x,y:t.y,width:t.w,height:t.h,fill:c,stroke:c,'fill-opacity':.38,'vector-effect':'non-scaling-stroke'}))el.setAttribute(key,value);
+   map.append(el)
+ }
+ for(const t of sources) rect(t,'#566ce4');
+ for(const t of targets){
+   rect(t,'#00ad89');
+   if(t.id.includes($('find').value))button('list',t.id+' · '+pct(count(t)/(t.w*t.h)),()=>{focusTile=t;draw()},focusTile===t);
+ }
+ for(const t of targets) if(count(t)) for(const s of sources){
+   const x=Math.max(t.x,s.x),y=Math.max(t.y,s.y),w=Math.min(t.x+t.w,s.x+s.w)-x,h=Math.min(t.y+t.h,s.y+s.h)-y;
+   if(w>0&&h>0)rect({x,y,w,h},'#ff7358')
+ }
+}
+$('after').disabled=!!data.error;$('error').textContent=data.error||'';
+$('note').textContent='Training crops intersecting either holdout: '+drop.size+'. Geometry alone cannot establish accuracy bias.';
+$('before').onclick=()=>{clean=false;draw()};$('after').onclick=()=>{clean=true;draw()};
+$('find').oninput=draw;$('scene').onchange=$('zoom').onclick=()=>{focusTile=null;draw()};
+compare(data.views[0])
+</script></html>

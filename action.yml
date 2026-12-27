@@ -1,0 +1,19 @@
+name: tileleak
+description: Fail if image crops share pixels across dataset splits
+inputs:
+  manifest:
+    description: CSV path relative to the workspace
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        TILELEAK_CSV: ${{ inputs.manifest }}
+      run: |
+        python -I - "$GITHUB_ACTION_PATH" "$TILELEAK_CSV" <<'PY'
+        import sys
+        sys.path.insert(0, sys.argv[1])
+        from tileleak.cli import main
+        raise SystemExit(main(["--", sys.argv[2]]))
+        PY
