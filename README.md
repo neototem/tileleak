@@ -117,6 +117,14 @@ establish label leakage or predict accuracy inflation. Zero overlap cannot rule 
 correlated regions, renamed scenes, patient leakage or resampled copies.
 For unseen-site evaluation, split by region or patient before tiling and recheck class coverage.
 
+### Why can random labels look predictable?
+
+Run `python examples/noise.py` for a small 1-nearest-neighbor experiment.
+Each site has a random intensity and a random binary label. When 75% of evaluation
+sites repeat exactly, the expected accuracy is 75% × 1 + 25% × 0.5 = **87.5%**.
+On independent sites the expectation is 50%. This illustrates memorization under
+exact repetition. Partial patch overlap need not have the same effect.
+
 ## Development
 
 Run `python -m unittest discover -v` from the project root. Tests include a randomized
