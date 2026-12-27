@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tileleak"
+version = "0.4.0.post1"
+description = "Measure shared pixels across training, validation and test image crops."
+requires-python = ">=3.10"
+readme = "README.md"
+license = "MIT"
+keywords = ["computer-vision", "remote-sensing", "data-leakage"]
+
+[project.scripts]
+tileleak = "tileleak.cli:main"
+
+[project.urls]
+Repository = "https://github.com/neototem/tileleak"
+
+[tool.setuptools]
+packages = ["tileleak"]
+
+[tool.setuptools.package-data]
+tileleak = ["report.html", "demo.csv"]
